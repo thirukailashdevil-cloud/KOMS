@@ -1,0 +1,10 @@
+{
+  "description": "Manage martial arts schools efficiently with a responsive admin panel that tracks student records, attendance, and memberships in real time.",
+  "robots": {
+    "index": false
+  },
+  "accessibility": {
+    "addBypassLinks": false,
+    "ignoreReducedMotion": false
+  }
+}
