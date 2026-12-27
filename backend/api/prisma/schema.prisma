@@ -1,0 +1,692 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum AccountStatus {
+  PENDING_VERIFICATION
+  PENDING_APPROVAL
+  ACTIVE
+  SUSPENDED
+  REJECTED
+  INACTIVE
+
+  @@map("account_status")
+}
+
+enum KomsRole {
+  GRAND_MASTER
+  MASTER
+  SENIOR
+  STUDENT
+
+  @@map("koms_role")
+}
+
+enum SeniorPermissionKey {
+  STUDENT_VIEW
+  ATTENDANCE_VIEW
+  ATTENDANCE_MARK
+  EVENT_VIEW
+  ANNOUNCEMENT_VIEW
+
+  @@map("senior_permission_key")
+}
+
+enum DojoStatus {
+  PENDING
+  ACTIVE
+  SUSPENDED
+  REJECTED
+
+  @@map("dojo_status")
+}
+
+enum ApplicationStatus {
+  PENDING
+  CORRECTION_REQUESTED
+  APPROVED
+  REJECTED
+
+  @@map("application_status")
+}
+
+enum AttendanceStatus {
+  PRESENT
+  LATE
+  ABSENT
+  EXCUSED
+
+  @@map("attendance_status")
+}
+
+enum FeeStatus {
+  DUE
+  PARTIAL
+  PAID
+  OVERDUE
+  WAIVED
+
+  @@map("fee_status")
+}
+
+enum AnnouncementStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+
+  @@map("announcement_status")
+}
+
+enum AudienceTargetType {
+  ALL
+  PUBLIC
+  ROLE
+  DOJO
+
+  @@map("audience_target_type")
+}
+
+enum RegistrationStatus {
+  SUBMITTED
+  SHORTLISTED
+  SELECTED
+  REJECTED
+  WITHDRAWN
+
+  @@map("registration_status")
+}
+
+model Organisation {
+  id               String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  slug             String   @unique
+  name             String
+  shortName        String   @default("KOMS") @map("short_name")
+  traditionSummary String   @default("") @map("tradition_summary")
+  dojoKun          Json     @default("[]") @map("dojo_kun")
+  timezone         String   @default("Asia/Kolkata")
+  settings         Json     @default("{}")
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt        DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  dojos            Dojo[]
+  beltLevels       BeltLevel[]
+  tournaments      Tournament[]
+  events           Event[]
+  announcements    Announcement[]
+  dojoApplications DojoApplication[]
+
+  @@map("organisations")
+}
+
+model UserProfile {
+  id                String        @id @db.Uuid
+  email             String        @unique
+  fullName          String        @map("full_name")
+  phone             String?
+  alternatePhone    String?       @map("alternate_phone")
+  whatsapp          String?
+  dateOfBirth       DateTime?     @map("date_of_birth") @db.Date
+  gender            String?
+  bloodGroup        String?       @map("blood_group")
+  address           String?
+  avatarStoragePath String?       @map("avatar_storage_path")
+  accountStatus     AccountStatus @default(PENDING_VERIFICATION) @map("account_status")
+  bio               String?
+  yearsExperience   Int?          @map("years_experience")
+  trainedBy         String?       @map("trained_by")
+  createdAt         DateTime      @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt         DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  roleAssignments   UserRoleAssignment[]
+  masterAssignments DojoMasterAssignment[]
+  seniorAssignments SeniorAssignment[]     @relation("SeniorUser")
+  studentProfile    StudentProfile?
+  notifications     Notification[]
+  deviceTokens      DeviceToken[]
+
+  @@map("user_profiles")
+}
+
+model UserRoleAssignment {
+  id         String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId     String    @map("user_id") @db.Uuid
+  role       KomsRole
+  dojoId     String?   @map("dojo_id") @db.Uuid
+  isActive   Boolean   @default(true) @map("is_active")
+  assignedBy String?   @map("assigned_by") @db.Uuid
+  assignedAt DateTime  @default(now()) @map("assigned_at") @db.Timestamptz
+  revokedAt  DateTime? @map("revoked_at") @db.Timestamptz
+
+  user UserProfile @relation(fields: [userId], references: [id], onDelete: Cascade)
+  dojo Dojo?       @relation(fields: [dojoId], references: [id], onDelete: Cascade)
+
+  @@map("user_role_assignments")
+}
+
+model Dojo {
+  id                String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organisationId    String     @map("organisation_id") @db.Uuid
+  code              String     @unique
+  name              String
+  address           String
+  city              String     @default("Chennai")
+  state             String     @default("Tamil Nadu")
+  postalCode        String?    @map("postal_code")
+  phone             String?
+  email             String?
+  description       String     @default("")
+  trainingDays      String     @default("") @map("training_days")
+  trainingTime      String     @default("") @map("training_time")
+  status            DojoStatus @default(PENDING)
+  isPublic          Boolean    @default(false) @map("is_public")
+  bannerStoragePath String?    @map("banner_storage_path")
+  createdBy         String?    @map("created_by") @db.Uuid
+  updatedBy         String?    @map("updated_by") @db.Uuid
+  createdAt         DateTime   @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt         DateTime   @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  organisation       Organisation           @relation(fields: [organisationId], references: [id])
+  roleAssignments    UserRoleAssignment[]
+  masterAssignments  DojoMasterAssignment[]
+  seniorAssignments  SeniorAssignment[]
+  students           StudentProfile[]
+  studentApps        StudentApplication[]
+  attendanceSessions AttendanceSession[]
+  feeStructures      FeeStructure[]
+  feeRecords         StudentFeeRecord[]
+
+  @@map("dojos")
+}
+
+model DojoMasterAssignment {
+  id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  dojoId       String    @map("dojo_id") @db.Uuid
+  masterUserId String    @map("master_user_id") @db.Uuid
+  isPrimary    Boolean   @default(true) @map("is_primary")
+  isActive     Boolean   @default(true) @map("is_active")
+  assignedBy   String?   @map("assigned_by") @db.Uuid
+  assignedAt   DateTime  @default(now()) @map("assigned_at") @db.Timestamptz
+  endedAt      DateTime? @map("ended_at") @db.Timestamptz
+
+  dojo   Dojo        @relation(fields: [dojoId], references: [id], onDelete: Cascade)
+  master UserProfile @relation(fields: [masterUserId], references: [id], onDelete: Cascade)
+
+  @@map("dojo_master_assignments")
+}
+
+model SeniorAssignment {
+  id                 String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  dojoId             String    @map("dojo_id") @db.Uuid
+  seniorUserId       String    @map("senior_user_id") @db.Uuid
+  assignedByMasterId String    @map("assigned_by_master_id") @db.Uuid
+  responsibilities   String    @default("")
+  isActive           Boolean   @default(true) @map("is_active")
+  assignedAt         DateTime  @default(now()) @map("assigned_at") @db.Timestamptz
+  revokedAt          DateTime? @map("revoked_at") @db.Timestamptz
+
+  dojo        Dojo               @relation(fields: [dojoId], references: [id], onDelete: Cascade)
+  seniorUser  UserProfile        @relation("SeniorUser", fields: [seniorUserId], references: [id], onDelete: Cascade)
+  permissions SeniorPermission[]
+
+  @@map("senior_assignments")
+}
+
+model SeniorPermission {
+  id            String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  assignmentId  String              @map("assignment_id") @db.Uuid
+  permissionKey SeniorPermissionKey @map("permission_key")
+  grantedBy     String              @map("granted_by") @db.Uuid
+  grantedAt     DateTime            @default(now()) @map("granted_at") @db.Timestamptz
+
+  assignment SeniorAssignment @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+
+  @@unique([assignmentId, permissionKey])
+  @@map("senior_permissions")
+}
+
+model DojoApplication {
+  id                 String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organisationId     String            @map("organisation_id") @db.Uuid
+  applicantUserId    String?           @map("applicant_user_id") @db.Uuid
+  proposedName       String            @map("proposed_name")
+  address            String
+  city               String            @default("Chennai")
+  description        String            @default("")
+  trainingDays       String            @default("") @map("training_days")
+  trainingTime       String            @default("") @map("training_time")
+  proposedMasterName String            @map("proposed_master_name")
+  contactPhone       String            @map("contact_phone")
+  contactEmail       String            @map("contact_email")
+  status             ApplicationStatus @default(PENDING)
+  reviewNotes        String?           @map("review_notes")
+  reviewedBy         String?           @map("reviewed_by") @db.Uuid
+  reviewedAt         DateTime?         @map("reviewed_at") @db.Timestamptz
+  createdDojoId      String?           @map("created_dojo_id") @db.Uuid
+  createdAt          DateTime          @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt          DateTime          @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  organisation Organisation @relation(fields: [organisationId], references: [id])
+
+  @@map("dojo_applications")
+}
+
+model MasterApplication {
+  id              String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  applicantUserId String            @map("applicant_user_id") @db.Uuid
+  requestedDojoId String            @map("requested_dojo_id") @db.Uuid
+  fullName        String            @map("full_name")
+  phone           String
+  yearsExperience Int               @default(0) @map("years_experience")
+  trainedBy       String?           @map("trained_by")
+  qualifications  String?
+  status          ApplicationStatus @default(PENDING)
+  reviewNotes     String?           @map("review_notes")
+  reviewedBy      String?           @map("reviewed_by") @db.Uuid
+  reviewedAt      DateTime?         @map("reviewed_at") @db.Timestamptz
+  createdAt       DateTime          @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt       DateTime          @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@map("master_applications")
+}
+
+model StudentApplication {
+  id               String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  applicantUserId  String?           @map("applicant_user_id") @db.Uuid
+  dojoId           String            @map("dojo_id") @db.Uuid
+  fullName         String            @map("full_name")
+  email            String
+  phone            String
+  dateOfBirth      DateTime?         @map("date_of_birth") @db.Date
+  gender           String?
+  guardianName     String?           @map("guardian_name")
+  guardianPhone    String?           @map("guardian_phone")
+  address          String?
+  notes            String?
+  status           ApplicationStatus @default(PENDING)
+  reviewNotes      String?           @map("review_notes")
+  reviewedBy       String?           @map("reviewed_by") @db.Uuid
+  reviewedAt       DateTime?         @map("reviewed_at") @db.Timestamptz
+  createdStudentId String?           @map("created_student_id") @db.Uuid
+  createdAt        DateTime          @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt        DateTime          @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  dojo Dojo @relation(fields: [dojoId], references: [id])
+
+  @@map("student_applications")
+}
+
+model BeltLevel {
+  id              String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organisationId  String   @map("organisation_id") @db.Uuid
+  rankOrder       Int      @map("rank_order")
+  kyuDanLabel     String   @map("kyu_dan_label")
+  beltName        String   @map("belt_name")
+  japaneseName    String?  @map("japanese_name")
+  colorHex        String   @map("color_hex")
+  textColorHex    String   @default("#FFFFFF") @map("text_color_hex")
+  minTenureMonths Int      @default(3) @map("min_tenure_months")
+  syllabusSummary String   @default("") @map("syllabus_summary")
+  requirements    Json     @default("[]")
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt       DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  organisation Organisation     @relation(fields: [organisationId], references: [id])
+  students     StudentProfile[]
+
+  @@unique([organisationId, rankOrder])
+  @@map("belt_levels")
+}
+
+model StudentProfile {
+  id               String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId           String        @unique @map("user_id") @db.Uuid
+  dojoId           String        @map("dojo_id") @db.Uuid
+  assignedMasterId String?       @map("assigned_master_id") @db.Uuid
+  memberId         String        @unique @map("member_id")
+  currentBeltId    String?       @map("current_belt_id") @db.Uuid
+  joiningDate      DateTime      @default(now()) @map("joining_date") @db.Date
+  status           AccountStatus @default(ACTIVE)
+  createdBy        String?       @map("created_by") @db.Uuid
+  updatedBy        String?       @map("updated_by") @db.Uuid
+  createdAt        DateTime      @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt        DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  user              UserProfile              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  dojo              Dojo                     @relation(fields: [dojoId], references: [id])
+  currentBelt       BeltLevel?               @relation(fields: [currentBeltId], references: [id])
+  attendanceRecords AttendanceRecord[]
+  feeRecords        StudentFeeRecord[]
+  beltHistory       StudentBeltHistory[]
+  achievements      Achievement[]
+  tournamentRegs    TournamentRegistration[]
+
+  @@map("student_profiles")
+}
+
+model AttendanceSession {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  dojoId         String   @map("dojo_id") @db.Uuid
+  title          String
+  sessionDate    DateTime @map("session_date") @db.Date
+  startTime      String   @map("start_time")
+  endTime        String   @map("end_time")
+  levelLabel     String   @default("All Ranks") @map("level_label")
+  instructorName String   @map("instructor_name")
+  notes          String?
+  createdBy      String   @map("created_by") @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt      DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  dojo    Dojo               @relation(fields: [dojoId], references: [id], onDelete: Cascade)
+  records AttendanceRecord[]
+
+  @@map("attendance_sessions")
+}
+
+model AttendanceRecord {
+  id             String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  sessionId      String           @map("session_id") @db.Uuid
+  studentId      String           @map("student_id") @db.Uuid
+  dojoId         String           @map("dojo_id") @db.Uuid
+  status         AttendanceStatus
+  notes          String?
+  idempotencyKey String?          @unique @map("idempotency_key")
+  source         String           @default("MANUAL")
+  recordedBy     String           @map("recorded_by") @db.Uuid
+  recordedAt     DateTime         @default(now()) @map("recorded_at") @db.Timestamptz
+  updatedAt      DateTime         @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  session AttendanceSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  student StudentProfile    @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([sessionId, studentId])
+  @@map("attendance_records")
+}
+
+model AttendanceCorrection {
+  id                 String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  attendanceRecordId String           @map("attendance_record_id") @db.Uuid
+  dojoId             String           @map("dojo_id") @db.Uuid
+  previousStatus     AttendanceStatus @map("previous_status")
+  newStatus          AttendanceStatus @map("new_status")
+  reason             String
+  correctedBy        String           @map("corrected_by") @db.Uuid
+  correctedAt        DateTime         @default(now()) @map("corrected_at") @db.Timestamptz
+
+  @@map("attendance_corrections")
+}
+
+model QrPassNonce {
+  id         String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  nonce      String    @unique
+  studentId  String    @map("student_id") @db.Uuid
+  dojoId     String    @map("dojo_id") @db.Uuid
+  expiresAt  DateTime  @map("expires_at") @db.Timestamptz
+  consumedAt DateTime? @map("consumed_at") @db.Timestamptz
+  consumedBy String?   @map("consumed_by") @db.Uuid
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  @@map("qr_pass_nonces")
+}
+
+model FeeStructure {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  dojoId      String   @map("dojo_id") @db.Uuid
+  label       String
+  feeType     String   @map("fee_type")
+  amountPaise BigInt   @map("amount_paise")
+  dueCycle    String   @default("ONE_TIME") @map("due_cycle")
+  isActive    Boolean  @default(true) @map("is_active")
+  createdBy   String?  @map("created_by") @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt   DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  dojo Dojo @relation(fields: [dojoId], references: [id], onDelete: Cascade)
+
+  @@map("fee_structures")
+}
+
+model StudentFeeRecord {
+  id              String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  studentId       String    @map("student_id") @db.Uuid
+  dojoId          String    @map("dojo_id") @db.Uuid
+  feeStructureId  String?   @map("fee_structure_id") @db.Uuid
+  label           String
+  amountPaise     BigInt    @map("amount_paise")
+  paidAmountPaise BigInt    @default(0) @map("paid_amount_paise")
+  dueDate         DateTime  @map("due_date") @db.Date
+  paidDate        DateTime? @map("paid_date") @db.Date
+  status          FeeStatus @default(DUE)
+  receiptNo       String?   @unique @map("receipt_no")
+  notes           String?
+  recordedBy      String    @map("recorded_by") @db.Uuid
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt       DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  student StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  dojo    Dojo           @relation(fields: [dojoId], references: [id], onDelete: Cascade)
+
+  @@map("student_fee_records")
+}
+
+model FeeRecordEvent {
+  id                String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  feeRecordId       String     @map("fee_record_id") @db.Uuid
+  dojoId            String     @map("dojo_id") @db.Uuid
+  previousStatus    FeeStatus? @map("previous_status")
+  newStatus         FeeStatus  @map("new_status")
+  previousPaidPaise BigInt     @default(0) @map("previous_paid_paise")
+  newPaidPaise      BigInt     @map("new_paid_paise")
+  notes             String?
+  recordedBy        String     @map("recorded_by") @db.Uuid
+  recordedAt        DateTime   @default(now()) @map("recorded_at") @db.Timestamptz
+
+  @@map("fee_record_events")
+}
+
+model BeltPromotionRequest {
+  id           String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  studentId    String            @map("student_id") @db.Uuid
+  dojoId       String            @map("dojo_id") @db.Uuid
+  assessmentId String?           @map("assessment_id") @db.Uuid
+  fromBeltId   String?           @map("from_belt_id") @db.Uuid
+  toBeltId     String            @map("to_belt_id") @db.Uuid
+  requestedBy  String            @map("requested_by") @db.Uuid
+  status       ApplicationStatus @default(PENDING)
+  reviewNotes  String?           @map("review_notes")
+  reviewedBy   String?           @map("reviewed_by") @db.Uuid
+  reviewedAt   DateTime?         @map("reviewed_at") @db.Timestamptz
+  createdAt    DateTime          @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt    DateTime          @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@map("belt_promotion_requests")
+}
+
+model StudentBeltHistory {
+  id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  studentId     String   @map("student_id") @db.Uuid
+  dojoId        String   @map("dojo_id") @db.Uuid
+  beltLevelId   String   @map("belt_level_id") @db.Uuid
+  awardedDate   DateTime @map("awarded_date") @db.Date
+  approvedBy    String   @map("approved_by") @db.Uuid
+  certificateId String?  @map("certificate_id") @db.Uuid
+  notes         String?
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  student StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@map("student_belt_history")
+}
+
+model Tournament {
+  id                   String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organisationId       String    @map("organisation_id") @db.Uuid
+  title                String
+  description          String    @default("")
+  venue                String
+  startDate            DateTime  @map("start_date") @db.Date
+  endDate              DateTime  @map("end_date") @db.Date
+  registrationDeadline DateTime? @map("registration_deadline") @db.Date
+  rules                String?
+  isPublic             Boolean   @default(true) @map("is_public")
+  status               String    @default("UPCOMING")
+  createdBy            String    @map("created_by") @db.Uuid
+  createdAt            DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt            DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  organisation  Organisation             @relation(fields: [organisationId], references: [id])
+  registrations TournamentRegistration[]
+
+  @@map("tournaments")
+}
+
+model TournamentRegistration {
+  id           String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tournamentId String             @map("tournament_id") @db.Uuid
+  categoryId   String?            @map("category_id") @db.Uuid
+  studentId    String             @map("student_id") @db.Uuid
+  dojoId       String             @map("dojo_id") @db.Uuid
+  submittedBy  String             @map("submitted_by") @db.Uuid
+  status       RegistrationStatus @default(SUBMITTED)
+  notes        String?
+  createdAt    DateTime           @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt    DateTime           @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  tournament Tournament     @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+  student    StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@map("tournament_registrations")
+}
+
+model Event {
+  id                String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organisationId    String   @map("organisation_id") @db.Uuid
+  dojoId            String?  @map("dojo_id") @db.Uuid
+  title             String
+  description       String   @default("")
+  eventDate         DateTime @map("event_date") @db.Date
+  location          String
+  eligibility       String   @default("All Registered Students")
+  isPublic          Boolean  @default(true) @map("is_public")
+  bannerStoragePath String?  @map("banner_storage_path")
+  createdBy         String   @map("created_by") @db.Uuid
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt         DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  organisation Organisation @relation(fields: [organisationId], references: [id])
+
+  @@map("events")
+}
+
+model Achievement {
+  id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  studentId     String   @map("student_id") @db.Uuid
+  dojoId        String   @map("dojo_id") @db.Uuid
+  title         String
+  category      String   @default("GENERAL")
+  description   String   @default("")
+  awardedDate   DateTime @map("awarded_date") @db.Date
+  certificateId String?  @map("certificate_id") @db.Uuid
+  awardedBy     String   @map("awarded_by") @db.Uuid
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  student StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@map("achievements")
+}
+
+model Announcement {
+  id             String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organisationId String             @map("organisation_id") @db.Uuid
+  dojoId         String?            @map("dojo_id") @db.Uuid
+  title          String
+  body           String
+  category       String             @default("GENERAL")
+  status         AnnouncementStatus @default(DRAFT)
+  authorId       String             @map("author_id") @db.Uuid
+  publishedAt    DateTime?          @map("published_at") @db.Timestamptz
+  createdAt      DateTime           @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt      DateTime           @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  organisation Organisation         @relation(fields: [organisationId], references: [id])
+  targets      AnnouncementTarget[]
+
+  @@map("announcements")
+}
+
+model AnnouncementTarget {
+  id             String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  announcementId String             @map("announcement_id") @db.Uuid
+  targetType     AudienceTargetType @map("target_type")
+  targetRole     KomsRole?          @map("target_role")
+  targetDojoId   String?            @map("target_dojo_id") @db.Uuid
+
+  announcement Announcement @relation(fields: [announcementId], references: [id], onDelete: Cascade)
+
+  @@map("announcement_targets")
+}
+
+model Notification {
+  id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId        String   @map("user_id") @db.Uuid
+  title         String
+  body          String
+  category      String   @default("SYSTEM")
+  referenceType String?  @map("reference_type")
+  referenceId   String?  @map("reference_id") @db.Uuid
+  isRead        Boolean  @default(false) @map("is_read")
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  user UserProfile @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("notifications")
+}
+
+model DeviceToken {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  token     String   @unique
+  platform  String   @default("ANDROID")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  user UserProfile @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("device_tokens")
+}
+
+model MediaAsset {
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  bucketName String   @map("bucket_name")
+  objectPath String   @unique @map("object_path")
+  ownerType  String   @map("owner_type")
+  ownerId    String?  @map("owner_id") @db.Uuid
+  dojoId     String?  @map("dojo_id") @db.Uuid
+  mimeType   String   @map("mime_type")
+  sizeBytes  BigInt   @map("size_bytes")
+  isPublic   Boolean  @default(false) @map("is_public")
+  uploadedBy String   @map("uploaded_by") @db.Uuid
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  @@map("media_assets")
+}
+
+model AuditLog {
+  id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  actorUserId  String?   @map("actor_user_id") @db.Uuid
+  actorRole    KomsRole? @map("actor_role")
+  dojoScopeId  String?   @map("dojo_scope_id") @db.Uuid
+  action       String
+  entityType   String    @map("entity_type")
+  entityId     String?   @map("entity_id")
+  metadata     Json      @default("{}")
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  @@map("audit_logs")
+}

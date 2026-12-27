@@ -1,0 +1,51 @@
+name: KOMS CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend/api
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: npx prisma generate
+      - run: npm run build
+      - run: npm test
+
+  android:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.6.0'
+      - run: gradle :app:testDebugUnitTest :app:assembleDebug
+
+  secret-hygiene:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Block tracked sensitive student files or secrets
+        run: |
+          if git ls-files | grep -E '(student data\.docx|extractedStudents\.json|public/assets/students/|public/students/|\.keystore$|\.jks$|service-account.*\.json$|\.env$)'; then
+            echo "ERROR: Forbidden sensitive file is tracked in git!"
+            exit 1
+          fi
+          echo "Repository hygiene check passed."
